@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: atomic-banking-ledger
+
+  # H2 Database Configuration
+  datasource:
+    url: jdbc:h2:mem:testdb
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: password
+
+  h2:
+    console:
+      enabled: true
+
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: true
+
+  # Kafka Configuration - THE MAGIC IS HERE!
+  kafka:
+    bootstrap-servers: localhost:9092
+
+    # Producer Settings (Critical for Transactions)
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      # ? Enable idempotence to prevent duplicates
+      enable-idempotence: true
+      # ? Wait for all replicas to acknowledge (safest option)
+      acks: all
+      # ? Unique transaction ID for this producer instance
+      transaction-id-prefix: banking-ledger-tx
+
+    # Consumer Settings (Critical for Transactions)
+    consumer:
+      group-id: ledger-service-group
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      # ? Only read committed messages (ignore uncommitted transactions)
+      isolation-level: read_committed
+      # ? Disable auto-commit (we'll commit manually within transactions)
+      enable-auto-commit: false
+      properties:
+        spring.json.trusted.packages: "com.example.dto"
+
+server:
+  port: 8080
+
+logging:
+  level:
+    org.springframework.kafka: DEBUG
+    org.springframework.transaction: DEBUG
